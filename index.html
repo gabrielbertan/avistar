@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Avistar · Que pássaro é esse?</title>
+  <meta name="description" content="Identifique aves brasileiras por foto, direto no navegador. 1953 espécies, sem enviar sua foto para nenhum servidor.">
+  <meta name="theme-color" content="#1f4d3a">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐦</text></svg>">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#inicio"><span class="brand-mark" aria-hidden="true">🐦</span> Avistar</a>
+    <nav>
+      <a href="#identificar">Identificar</a>
+      <a href="#especies">Espécies</a>
+      <a href="#sobre">Sobre</a>
+    </nav>
+  </header>
+
+  <main>
+    <!-- HERO -->
+    <section id="inicio" class="hero">
+      <div class="hero-text">
+        <p class="eyebrow">Guia de aves com inteligência artificial</p>
+        <h1>Que pássaro é esse?</h1>
+        <p class="lead">Envie uma foto e descubra a espécie em segundos. Reconhece <strong id="hero-count">1953</strong> espécies de aves do Brasil, e tudo roda no seu dispositivo, então sua foto não sai daqui.</p>
+        <div class="model-status" id="model-status" role="status" aria-live="polite">
+          <div class="status-line"><span class="dot"></span><span id="status-text">Preparando o modelo…</span></div>
+          <div class="progress"><div class="progress-bar" id="progress-bar"></div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- IDENTIFICAR -->
+    <section id="identificar" class="panel">
+      <!-- Entrada -->
+      <div id="input-view">
+        <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="Escolher ou soltar uma foto de ave">
+          <input type="file" id="file-input" accept="image/*" hidden>
+          <div class="dz-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="44" height="44" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="12" cy="12" r="3.5"/><path d="M8 5l1.5-2h5L16 5"/></svg>
+          </div>
+          <p class="dz-title">Arraste uma foto aqui</p>
+          <p class="dz-sub">ou clique para escolher · também dá para colar com <kbd>Ctrl</kbd>+<kbd>V</kbd></p>
+          <div class="dz-actions">
+            <button type="button" class="btn btn-primary" id="btn-file">Escolher foto</button>
+            <button type="button" class="btn btn-ghost" id="btn-camera">Usar câmera</button>
+          </div>
+        </div>
+
+        <ul class="tips">
+          <li><strong>Ave em destaque:</strong> quanto maior ela aparecer na foto, melhor.</li>
+          <li><strong>Foto nítida:</strong> evite fotos tremidas ou muito escuras.</li>
+          <li><strong>Uma ave por vez:</strong> recorte a foto se houver várias espécies.</li>
+        </ul>
+      </div>
+
+      <!-- Câmera -->
+      <div id="camera-view" class="camera" hidden>
+        <video id="video" playsinline muted></video>
+        <div class="camera-actions">
+          <button type="button" class="btn btn-ghost" id="btn-cam-close">Cancelar</button>
+          <button type="button" class="shutter" id="btn-capture" aria-label="Tirar foto"></button>
+          <button type="button" class="btn btn-ghost" id="btn-cam-switch">Trocar câmera</button>
+        </div>
+      </div>
+
+      <!-- Resultado -->
+      <div id="result-view" class="result" hidden>
+        <figure class="result-photo">
+          <img id="preview" alt="Foto enviada">
+          <div class="scan" id="scan" hidden><span>Analisando…</span></div>
+        </figure>
+
+        <div class="result-body">
+          <div id="result-content" hidden>
+            <p class="verdict" id="verdict"></p>
+            <h2 class="top-name" id="top-name"></h2>
+            <div class="top-conf">
+              <div class="meter"><div class="meter-fill" id="top-meter"></div></div>
+              <span id="top-pct"></span>
+            </div>
+
+            <div class="reference" id="reference" hidden>
+              <img id="ref-img" alt="">
+              <div>
+                <p class="ref-label">Foto de referência · Wikipédia</p>
+                <p class="ref-text" id="ref-text"></p>
+                <a id="ref-link" target="_blank" rel="noopener">Ler na Wikipédia →</a>
+              </div>
+            </div>
+
+            <div class="links">
+              <a id="wikiaves-link" class="btn btn-small" target="_blank" rel="noopener">Ver no WikiAves</a>
+            </div>
+
+            <h3 class="alt-title">Outras possibilidades</h3>
+            <ol class="alternatives" id="alternatives"></ol>
+
+            <p class="timing" id="timing"></p>
+          </div>
+
+          <div class="result-actions">
+            <button type="button" class="btn btn-primary" id="btn-again">Identificar outra foto</button>
+          </div>
+        </div>
+      </div>
+
+      <p class="error" id="error" role="alert" hidden></p>
+    </section>
+
+    <!-- ESPÉCIES -->
+    <section id="especies" class="panel">
+      <div class="section-head">
+        <h2>Espécies que o Avistar conhece</h2>
+        <p><span id="species-count">0</span> espécies de aves registradas no Brasil.</p>
+      </div>
+      <input type="search" id="species-search" class="search" placeholder="Buscar espécie… ex.: sabiá, tucano, beija-flor" aria-label="Buscar espécie">
+      <ul class="species-grid" id="species-list"></ul>
+      <p class="species-empty" id="species-empty" hidden>Nenhuma espécie encontrada.</p>
+    </section>
+
+    <!-- SOBRE -->
+    <section id="sobre" class="panel about">
+      <div class="section-head">
+        <h2>Como funciona</h2>
+      </div>
+      <div class="about-grid">
+        <div class="about-card">
+          <span class="about-num">1</span>
+          <h3>Você envia a foto</h3>
+          <p>Pela galeria, arrastando o arquivo ou tirando a foto na hora com a câmera.</p>
+        </div>
+        <div class="about-card">
+          <span class="about-num">2</span>
+          <h3>A rede neural analisa</h3>
+          <p>Uma rede <strong id="about-model">ResNet50V2</strong> treinada com fotos de aves brasileiras roda <em>dentro do seu navegador</em>. Nada é enviado para servidores.</p>
+        </div>
+        <div class="about-card">
+          <span class="about-num">3</span>
+          <h3>Você recebe as 5 mais prováveis</h3>
+          <p>A espécie certa aparece em 1º lugar em cerca de <strong id="about-acc">60%</strong> das fotos de teste. Por isso também mostramos as alternativas.</p>
+        </div>
+      </div>
+      <p class="disclaimer">O modelo sempre responde com uma ave, mesmo se a foto não tiver nenhuma. Use o resultado como ponto de partida e confirme a identificação em guias de campo ou no WikiAves.</p>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <p>Avistar · Classificador de aves brasileiras · Roda 100% no navegador com TensorFlow.js</p>
+  </footer>
+
+  <canvas id="work-canvas" width="224" height="224" hidden></canvas>
+
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,9 @@
+{
+  "modelo": "ResNet50V2",
+  "fold": 1,
+  "epoca": 4,
+  "num_classes": 1953,
+  "entrada": "224x224 RGB, pixels 0-255 (redimensionar a foto inteira, sem recorte)",
+  "quantizacao": "uint8",
+  "acuracia_teste": 0.6029
+}
