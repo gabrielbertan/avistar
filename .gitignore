@@ -1,0 +1,11 @@
+# Cópia zipada do modelo (já extraída em modelo_site/)
+results.zip
+*.zip
+
+# Configurações locais do editor/Claude
+.claude/
+
+# Sistema
+Thumbs.db
+desktop.ini
+.DS_Store
