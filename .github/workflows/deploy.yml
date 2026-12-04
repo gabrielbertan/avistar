@@ -1,0 +1,55 @@
+name: Deploy site (GitHub Pages)
+
+# O modelo OpenCLIP (.onnx) está no Git LFS, e o Pages publicando direto da
+# branch não serve arquivos LFS. Este workflow baixa o LFS e publica o site.
+# Requer Settings → Pages → Source = "GitHub Actions".
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout (com LFS)
+        uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Montar o site
+        run: |
+          mkdir -p public/modelo_site
+          cp index.html .nojekyll public/
+          cp -r css js public/
+          # modelo_site sem os arquivos de treino/exportação (o .pt tem 119 MB e não é usado pelo site)
+          rsync -a --exclude 'gerar_arquivo_onnx' modelo_site/ public/modelo_site/
+          # garante que o .onnx veio de verdade, não o ponteiro do LFS
+          test "$(stat -c%s public/modelo_site/bioclip/bioclip_birds.int8.onnx)" -gt 1000000
+          du -sh public
+
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: public
+
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v4

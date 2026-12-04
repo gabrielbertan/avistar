@@ -37,6 +37,13 @@
     <section id="identificar" class="panel">
       <!-- Entrada -->
       <div id="input-view">
+        <div class="model-picker">
+          <label for="model-select">Modelo</label>
+          <select id="model-select">
+            <option value="resnet">ResNet50V2</option>
+            <option value="bioclip">OpenCLIP ViT-B-16</option>
+          </select>
+        </div>
         <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="Escolher ou soltar uma foto de ave">
           <input type="file" id="file-input" accept="image/*" hidden>
           <div class="dz-icon" aria-hidden="true">
@@ -136,20 +143,20 @@
         <div class="about-card">
           <span class="about-num">2</span>
           <h3>A rede neural analisa</h3>
-          <p>Uma rede <strong id="about-model">ResNet50V2</strong> treinada com fotos de aves brasileiras roda <em>dentro do seu navegador</em>. Nada é enviado para servidores.</p>
+          <p>Uma rede <strong id="about-model">ResNet50V2</strong> ou <strong>OpenCLIP ViT-B-16</strong> treinada com fotos de aves brasileiras roda <em>dentro do seu navegador</em>. Nada é enviado para servidores.</p>
         </div>
         <div class="about-card">
           <span class="about-num">3</span>
           <h3>Você recebe as 5 mais prováveis</h3>
-          <p>A espécie certa aparece em 1º lugar em cerca de <strong id="about-acc">60%</strong> das fotos de teste. Por isso também mostramos as alternativas.</p>
+          <p>A espécie mais provável aparece em 1º lugar, porém também mostramos outras alternativas para a espécie do pássaro.</p>
         </div>
       </div>
-      <p class="disclaimer">O modelo sempre responde com uma ave, mesmo se a foto não tiver nenhuma. Use o resultado como ponto de partida e confirme a identificação em guias de campo ou no WikiAves.</p>
+      <p class="disclaimer">O modelo sempre responde com uma ave, mesmo se ele não tiver sido treinado para reconher a espécie em questão ou a foto não tiver nenhuma ave. Use o resultado como ponto de partida e confirme a identificação em guias de campo ou no WikiAves.</p>
     </section>
   </main>
 
   <footer class="footer">
-    <p>Avistar · Classificador de aves brasileiras · Roda 100% no navegador com TensorFlow.js</p>
+    <p>Avistar · Classificador de aves brasileiras · Roda 100% no navegador com TensorFlow.js e ONNX Runtime Web</p>
   </footer>
 
   <canvas id="work-canvas" width="224" height="224" hidden></canvas>
