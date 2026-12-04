@@ -11,6 +11,15 @@ const CACHE_KEY = 'indexeddb://avistar-modelo-v1';
 const SIZE = 224;
 const TOP_K = 5;
 
+// BioCLIP (ONNX, roda com onnxruntime-web). Carregado só quando o usuário escolhe esse modelo.
+const BIOCLIP_URL = BASE + 'bioclip/bioclip_birds.int8.onnx';
+const BIOCLIP_CACHE = 'avistar-bioclip-v1';          // Cache API; troque a versão ao publicar outro .onnx
+const BIO_SIZE = 224;                                // o export_onnx.py imprime o tamanho real
+const BIO_MEAN = [0.48145466, 0.4578275, 0.40821073];
+const BIO_STD = [0.26862954, 0.26130258, 0.27577711];
+const ORT_VERSION = '1.20.1';
+const ORT_BASE = `https://cdn.jsdelivr.net/npm/onnxruntime-web@${ORT_VERSION}/dist/`;
+
 const $ = (id) => document.getElementById(id);
 const el = {
   status: $('model-status'), statusText: $('status-text'), progress: $('progress-bar'),
@@ -25,10 +34,13 @@ const el = {
   btnAgain: $('btn-again'), error: $('error'),
   speciesList: $('species-list'), speciesSearch: $('species-search'),
   speciesCount: $('species-count'), speciesEmpty: $('species-empty'),
-  work: $('work-canvas'),
+  work: $('work-canvas'), modelSelect: $('model-select'),
 };
 
-let model = null;
+let model = null;            // ResNet50V2 (TF.js)
+let bioSession = null;       // BioCLIP (onnxruntime-web)
+let bioLoading = null;
+let currentModel = 'resnet'; // 'resnet' | 'bioclip'
 let species = [];
 let pendingImage = null;   // foto enviada antes do modelo terminar de carregar
 let stream = null;
@@ -97,12 +109,121 @@ async function loadModel() {
   // Aquecimento: a 1ª inferência compila os shaders do WebGL e é bem mais lenta
   tf.tidy(() => model.predict(tf.zeros([1, SIZE, SIZE, 3])));
   await tf.nextFrame();
-  setStatus(`Pronto · ${species.length || ''} espécies · rodando no seu dispositivo (${tf.getBackend()})`, 'ready');
+  if (currentModel === 'resnet') setStatus(readyText('resnet'), 'ready');
+}
+
+const readyText = (name) => name === 'bioclip'
+  ? `Pronto · ${species.length || ''} espécies · BioCLIP · rodando no seu dispositivo (wasm)`
+  : `Pronto · ${species.length || ''} espécies · rodando no seu dispositivo (${tf.getBackend()})`;
+const isReady = () => (currentModel === 'bioclip' ? !!bioSession : !!model);
+
+/* ---------------- BioCLIP (ONNX) ---------------- */
+
+function loadScript(src) {
+  return new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = src; s.onload = resolve; s.onerror = () => reject(new Error('Falha ao carregar ' + src));
+    document.head.appendChild(s);
+  });
+}
+
+// Baixa o .onnx com barra de progresso e guarda no Cache API (2ª visita não baixa de novo)
+async function fetchOnnx(url) {
+  let cache = null;
+  try { cache = await caches.open(BIOCLIP_CACHE); } catch (_) { /* sem HTTPS/Cache API */ }
+  const hit = cache && await cache.match(url);
+  if (hit) return hit.arrayBuffer();
+
+  const res = await fetch(url);
+  if (!res.ok) throw new Error('HTTP ' + res.status + ' ao baixar ' + url);
+  const total = +res.headers.get('content-length') || 0;
+  const reader = res.body.getReader();
+  const chunks = []; let got = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value); got += value.length;
+    if (total) {
+      const f = got / total;
+      el.progress.style.width = (f * 100).toFixed(0) + '%';
+      setStatus(`Baixando o BioCLIP… ${(f * 100).toFixed(0)}%`);
+    }
+  }
+  const buf = await new Blob(chunks).arrayBuffer();
+  if (cache) cache.put(url, new Response(buf.slice(0))).catch(() => {});
+  return buf;
+}
+
+function loadBioclip() {
+  if (bioSession) return Promise.resolve();
+  if (!bioLoading) {
+    bioLoading = (async () => {
+      if (typeof ort === 'undefined') await loadScript(ORT_BASE + 'ort.min.js');
+      ort.env.wasm.wasmPaths = ORT_BASE;
+      const buf = await fetchOnnx(BIOCLIP_URL);
+      setStatus('Preparando o BioCLIP…');
+      bioSession = await ort.InferenceSession.create(buf, { executionProviders: ['wasm'] });
+      // Aquecimento
+      await bioSession.run({ input: new ort.Tensor('float32', new Float32Array(3 * BIO_SIZE * BIO_SIZE), [1, 3, BIO_SIZE, BIO_SIZE]) });
+    })().catch((e) => { bioLoading = null; throw e; });
+  }
+  return bioLoading;
+}
+
+async function classifyBioclip(source) {
+  // Mesmo pré-processamento do treino: redimensiona a foto inteira, sem recorte; normalização do CLIP
+  const c = document.createElement('canvas');
+  c.width = c.height = BIO_SIZE;
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(source, 0, 0, BIO_SIZE, BIO_SIZE);
+  const { data } = ctx.getImageData(0, 0, BIO_SIZE, BIO_SIZE);
+  const n = BIO_SIZE * BIO_SIZE;
+  const x = new Float32Array(3 * n);
+  for (let i = 0; i < n; i++) {
+    for (let ch = 0; ch < 3; ch++) x[ch * n + i] = (data[i * 4 + ch] / 255 - BIO_MEAN[ch]) / BIO_STD[ch];
+  }
+
+  const t0 = performance.now();
+  const { logits } = await bioSession.run({ input: new ort.Tensor('float32', x, [1, 3, BIO_SIZE, BIO_SIZE]) });
+  const ms = performance.now() - t0;
+
+  const l = logits.data;                       // já vem multiplicado pelo LOGIT_SCALE (30) no export
+  let max = -Infinity; for (let i = 0; i < l.length; i++) if (l[i] > max) max = l[i];
+  const e = new Float32Array(l.length); let sum = 0;
+  for (let i = 0; i < l.length; i++) { e[i] = Math.exp(l[i] - max); sum += e[i]; }
+  const idx = Array.from(e.keys()).sort((a, b) => e[b] - e[a]).slice(0, TOP_K);
+  return { top: idx.map((i) => ({ name: species[i] ?? `Classe ${i}`, p: e[i] / sum })), ms };
+}
+
+async function selectModel(name) {
+  currentModel = name;
+  showError('');
+  try {
+    if (name === 'bioclip' && !bioSession) {
+      el.progress.style.width = '0';
+      setStatus('Preparando o BioCLIP…');
+      await loadBioclip();
+    }
+    if (currentModel !== name) return;          // o usuário trocou de novo enquanto carregava
+    if (isReady()) { el.progress.style.width = '100%'; setStatus(readyText(name), 'ready'); flushPending(); }
+  } catch (e) {
+    console.error(e);
+    setStatus('Erro ao carregar o BioCLIP.', 'failed');
+  }
+}
+
+function flushPending() {
+  if (!pendingImage || !isReady()) return;
+  const src = pendingImage;
+  pendingImage = null;
+  handleImage(src);
 }
 
 /* ---------------- Classificação ---------------- */
 
 async function classify(source) {
+  if (currentModel === 'bioclip') return classifyBioclip(source);
   // Redimensiona a foto inteira para 224x224, sem recorte (igual ao treino), pixels 0-255
   const ctx = el.work.getContext('2d', { willReadFrequently: true });
   ctx.clearRect(0, 0, SIZE, SIZE);
@@ -136,7 +257,7 @@ async function handleImage(src) {
     return;
   }
 
-  if (!model) {
+  if (!isReady()) {
     pendingImage = src;
     el.scan.querySelector('span').textContent = 'Carregando o modelo…';
     return;
@@ -344,6 +465,8 @@ el.speciesSearch.addEventListener('input', () => {
   searchTimer = setTimeout(() => renderSpecies(el.speciesSearch.value), 120);
 });
 
+el.modelSelect.addEventListener('change', () => selectModel(el.modelSelect.value));
+
 /* ---------------- Início ---------------- */
 
 (async function init() {
@@ -354,11 +477,7 @@ el.speciesSearch.addEventListener('input', () => {
   try {
     await loadMetadata();
     await loadModel();
-    if (pendingImage) {
-      const src = pendingImage;
-      pendingImage = null;
-      handleImage(src);
-    }
+    flushPending();
   } catch (e) {
     console.error(e);
     const hint = location.protocol === 'file:' ? ' Abra o site por um servidor (veja o README).' : '';

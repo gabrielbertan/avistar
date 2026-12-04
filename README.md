@@ -10,7 +10,8 @@ css/style.css         visual
 js/app.js             carregamento do modelo, classificação, câmera, catálogo
 modelo_site/
   modelo/             model.json + 7 shards .bin (TF.js graph model)
-  especies.json       nomes das 1953 classes, na ordem da saída do modelo
+  bioclip/            bioclip_birds.int8.onnx (BioCLIP fine-tuned, opcional no dropdown)
+  especies.json       nomes das 1953 classes, na ordem da saída dos DOIS modelos
   info.json           metadados (arquitetura, acurácia…)
 ```
 
@@ -40,3 +41,7 @@ A câmera ao vivo exige HTTPS; essas hospedagens já fornecem.
 - O modelo fica salvo no IndexedDB do navegador depois da 1ª visita. Ao trocar o modelo, mude `CACHE_KEY` em `js/app.js`.
 - A foto de referência e o resumo vêm da API da Wikipédia em português (só o nome da espécie é consultado, nunca a foto).
 - Os links de cada espécie apontam para o WikiAves.
+
+## Segundo modelo: BioCLIP
+
+O dropdown "Modelo" alterna entre a ResNet50V2 (TF.js) e o OpenCLIP ViT-B-16 (ONNX, via onnxruntime-web). O OpenCLIP só é baixado quando escolhido.
